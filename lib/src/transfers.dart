@@ -346,14 +346,26 @@ final class MediaDownloads<K extends Object, M> {
       stage = 'license and download';
       final title = source.displayTitle?.trim();
       started = true;
-      final bytes = await _channel.invokeMethod<int>('download', {
-        'id': job.id,
-        'video': id,
-        if (title != null && title.isNotEmpty) 'title': title,
-        'manifest': config.manifest.toString(),
-        'license': config.license.toString(),
-        'certificate': ?config.certificate?.toString(),
-      });
+      final int? bytes;
+      try {
+        bytes = await _channel.invokeMethod<int>('download', {
+          'id': job.id,
+          'video': id,
+          if (title != null && title.isNotEmpty) 'title': title,
+          'manifest': config.manifest.toString(),
+          'license': config.license.toString(),
+          'certificate': ?config.certificate?.toString(),
+        });
+      } on PlatformException catch (error) {
+        if (error.code != 'user_cancelled') rethrow;
+        // iOS already removed the partial asset and its key. A canceled
+        // transfer was accepted, but only onComplete signals a saved file.
+        if (_jobs[key] == job) {
+          _jobs.remove(key);
+          onCanceled(key);
+        }
+        return true;
+      }
       if (_jobs[key] != job) return true;
       if (bytes == null || bytes <= 0) throw StateError('incomplete');
       stage = 'save';

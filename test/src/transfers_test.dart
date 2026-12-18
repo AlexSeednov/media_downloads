@@ -206,6 +206,54 @@ void main() {
     });
   }
 
+  test('Live Activity cancellation clears progress and allows retry', () async {
+    await manager.prepare();
+
+    ///
+    Future<bool> start() => manager.start(
+      key: 'a',
+      metadata: 1,
+      source: ProtectedDownload('aa', resolve),
+    );
+
+    final first = start();
+    await started.future;
+    downloaded.completeError(PlatformException(code: 'user_cancelled'));
+    check(await first).isTrue();
+    check(manager.progress('a')).isNull();
+    check(manager.pending).isEmpty();
+    check(saved).isEmpty();
+    check(history.where((event) => event == 'canceled')).length.equals(1);
+    check(history.contains('complete')).isFalse();
+    check(history.contains('error')).isFalse();
+    check(history.contains('fileError')).isFalse();
+
+    started = Completer<void>();
+    downloaded = Completer<int>()..complete(80);
+    check(await start()).isTrue();
+    check(saved.single.packageId).equals('aa');
+    check(history.last).equals('complete');
+  });
+
+  test(
+    'A transfer error still reports failure and removes the package',
+    () async {
+      await manager.prepare();
+      final result = manager.start(
+        key: 'a',
+        metadata: 1,
+        source: ProtectedDownload('aa', resolve),
+      );
+      await started.future;
+      downloaded.completeError(PlatformException(code: 'transfer_-1009'));
+      check(await result).isFalse();
+      check(history.contains('error')).isTrue();
+      check(history.contains('remove')).isTrue();
+      check(manager.pending).isEmpty();
+      check(saved).isEmpty();
+    },
+  );
+
   test(
     'Protected queue skips a canceled item and ignores another account',
     () async {

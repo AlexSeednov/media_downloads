@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'media_downloads'
-  s.version = '0.0.2'
+  s.version = '0.0.3'
   s.summary = 'Offline media downloads, system clock and persistent FairPlay storage.'
   s.homepage = 'https://github.com/AlexSeednov/media_downloads'
   s.author = 'AlexSeednov'

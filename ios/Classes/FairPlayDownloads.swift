@@ -329,8 +329,20 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
 
   public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard task === download else { return }
-    if let error {
-      fail("transfer_\((error as NSError).code)", ticket: generation)
+    if let error = error as NSError? {
+      // Отмена с Live Activity имеет отдельный код. Сбои URLSession
+      // (включая прерванные сетевые запросы) остаются ошибками загрузки.
+      if error.domain == NSCocoaErrorDomain && error.code == NSUserCancelledError {
+        let cleanup = DispatchGroup()
+        do {
+          try store.remove(pending: pending, waiting: cleanup)
+        } catch {
+          fairPlayLog.error("[MediaDownloads] Cancellation cleanup failed: \((error as NSError).code)")
+        }
+        finish(FlutterError(code: "user_cancelled", message: nil, details: nil), after: cleanup)
+      } else {
+        fail("transfer_\(error.code)", ticket: generation)
+      }
       return
     }
     guard let location = pending else { fail("missing_package", ticket: generation); return }
@@ -351,7 +363,7 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
     try? store.remove(pending: location)
   }
 
-  private func finish(_ value: Any?) {
+  private func finish(_ value: Any?, after cleanup: DispatchGroup? = nil) {
     generation += 1
     preparation?.cancel()
     preparation = nil
@@ -365,7 +377,12 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
     pending = nil
     let callback = reply
     reply = nil
-    callback?(value)
+    if let cleanup {
+      // Очередь может сразу повторно запустить этот же урок.
+      cleanup.notify(queue: .main) { callback?(value) }
+    } else {
+      callback?(value)
+    }
   }
 }
 
