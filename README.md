@@ -1,1 +1,49 @@
+**English** | [Русский](README.ru.md)
+
 # media_downloads
+
+A Flutter plugin for ordinary files, encrypted DASH with Widevine on Android and HLS with FairPlay on iOS. The host supplies the storage schema, account, access rules, license provider and player. It can use any dependency injection or logging framework.
+
+## Native setup
+
+- Android API 24+, Media3 1.9.1. Obtain `MediaDownloadsPlugin` from the foreground Flutter engine and call `enableWidevine(directoryName)` once. Keep the returned store. Its `offlineSource(id)` provides a manifest and a cache-only Media3 source factory for a secure player surface.
+- iOS 15+, CocoaPods. Retain one `FairPlayDownloads(messenger:directoryName:makeSession:)` per foreground engine. Implement `FairPlayDownloadSession` using your license protocol. Save each persistable key to the provided package before calling `onSavedKey`. Load the local asset with `package(video:).location(video:)`. For external playback request separate streaming credentials through `streamingConfiguration(video:)`. Test on a physical device.
+- The plugin registers the iOS background callback for `flutter_downloader`. Keep directory names stable between versions. Use a dedicated root for downloads. Removing all files deletes this directory recursively.
+
+## Transfers
+
+Create one `MediaDownloads<K, M>` per engine. Use a stable key K and metadata M identifying the owner and revision. Supply a dedicated directory per key, an ownership check, progress and result handlers, and database callbacks. Keep credentials out of metadata.
+
+1. Call `prepare(pending: ...)` with stored pending file entries. Persist these with `savePending` and delete them with `clearPending`. The plugin reconciles background tasks on startup. For completed protected entries check `packageSize`. Zero indicates missing data and null indicates an unavailable check.
+2. Call `start` with `FileDownload` or `ProtectedDownload`. The former returns after enqueue. Protected transfers run sequentially and return after saving. Only `onComplete` indicates success for both. An offline package ID must be unique and match `[A-Za-z0-9_-]{1,128}`. Resolve fresh HTTPS credentials in the queue. A failed license never starts an ordinary download.
+3. In `save`, verify the supplied current-job callback just before committing. Use `cancel` for a pending item, `remove` with the saved package ID for a protected item and `removeAll` before switching accounts. Clear the corresponding host records. Call `dispose` on shutdown.
+
+## Offline access
+
+```dart
+final policy = OfflineAccessPolicy(
+  lifetime: const Duration(days: 7),
+  tolerance: const Duration(minutes: 5),
+);
+final clock = OfflineClock();
+await clock.synchronize(serverUtc);
+final approved = await clock.confirm();
+final next = policy.advance(approved, await clock.read());
+final remaining = policy.remaining(next);
+```
+
+Synchronize from the host's trusted server time. Call `confirm` only after download or successful online authorization. Persist the checkpoint separately for each item. On offline access persist the advanced checkpoint without renewing. If the elapsed clock is temporarily unavailable, require a connection and keep the previous checkpoint. Android reports the boot counter when available. On iOS a decrease in elapsed time can indicate a reboot.
+
+A zero remaining duration requires verification. A null duration means the application deadline is disabled with `Duration.zero`. This setting still requires a confirmed checkpoint, valid ownership and a usable native license. The clock policy is a local safeguard. It cannot guarantee trusted time on a modified device.
+
+## Checks
+
+```bash
+fvm flutter pub get
+fvm flutter analyze
+fvm flutter test
+```
+
+## License
+
+The plugin is distributed under the [MIT License](LICENSE).

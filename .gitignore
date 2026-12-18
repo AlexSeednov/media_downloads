@@ -1,0 +1,56 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+.vscode/
+
+# Flutter/Dart/Pub related
+pubspec.lock
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+
+# FVM Version Cache
+.fvm/
+
+# Dev tools
+devtools_options.yaml
+
+# Analyze files
+*.dot
+
+# Native build outputs and local configuration
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+Pods/
+.symlinks/
+xcuserdata/
+.env
+.env.*
+key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
