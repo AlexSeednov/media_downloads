@@ -1,3 +1,7 @@
+## 0.0.2
+
+- Add an optional `displayTitle` to `ProtectedDownload` for iOS Live Activities and storage settings. Missing or blank titles default to the app name. Existing package IDs and offline licenses remain valid.
+
 ## 0.0.1
 
 - Release the plugin under the MIT License.

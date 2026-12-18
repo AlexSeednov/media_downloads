@@ -61,10 +61,14 @@ final class FileDownload extends DownloadSource {
 /// The configuration is requested when this job reaches the front of the queue.
 final class ProtectedDownload extends DownloadSource {
   ///
-  const ProtectedDownload(this.packageId, this.resolve);
+  const ProtectedDownload(this.packageId, this.resolve, {this.displayTitle});
 
   ///
   final String packageId;
+
+  /// User-visible title for iOS downloads. Missing or blank titles use the app
+  /// name. The title is independent of the storage key and license.
+  final String? displayTitle;
 
   ///
   final Future<OfflineLicense?> Function() resolve;
@@ -340,10 +344,12 @@ final class MediaDownloads<K extends Object, M> {
         throw PlatformException(code: 'unavailable');
       }
       stage = 'license and download';
+      final title = source.displayTitle?.trim();
       started = true;
       final bytes = await _channel.invokeMethod<int>('download', {
         'id': job.id,
         'video': id,
+        if (title != null && title.isNotEmpty) 'title': title,
         'manifest': config.manifest.toString(),
         'license': config.license.toString(),
         'certificate': ?config.certificate?.toString(),

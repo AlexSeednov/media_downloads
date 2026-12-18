@@ -1,6 +1,6 @@
 name: media_downloads
 description: Offline media transfers, persistent Widevine and FairPlay storage and per-file access checks.
-version: 0.0.1
+version: 0.0.2
 homepage: https://github.com/AlexSeednov/media_downloads
 publish_to: none
 

@@ -18,6 +18,8 @@ Create one `MediaDownloads<K, M>` per engine. Use a stable key K and metadata M 
 2. Call `start` with `FileDownload` or `ProtectedDownload`. The former returns after enqueue. Protected transfers run sequentially and return after saving. Only `onComplete` indicates success for both. An offline package ID must be unique and match `[A-Za-z0-9_-]{1,128}`. Resolve fresh HTTPS credentials in the queue. A failed license never starts an ordinary download.
 3. In `save`, verify the supplied current-job callback just before committing. Use `cancel` for a pending item, `remove` with the saved package ID for a protected item and `removeAll` before switching accounts. Clear the corresponding host records. Call `dispose` on shutdown.
 
+For protected downloads, pass a localized title with `ProtectedDownload(packageId, resolve, displayTitle: title)`. iOS can show it on the Lock Screen and in storage settings. A missing or blank title defaults to the app name. Keep sensitive data out of the title. Changing the title does not change the package ID or rename existing downloads.
+
 ## Offline access
 
 ```dart

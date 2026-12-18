@@ -251,7 +251,13 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
         let keys = makeSession(certificate, license, store)
         self.keys = keys
         keys.onKeyFailure = { [weak self] reason in self?.fail(reason, ticket: ticket) }
-        keys.onSavedKey = { [weak self] in self?.startTransfer(ticket: ticket) }
+        // iOS показывает название в Live Activity и в настройках хранилища.
+        // Захватываем его для этой задачи, пока ожидаем сохранения ключа.
+        let title = args["title"] as? String
+          ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+          ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
+          ?? "Video"
+        keys.onSavedKey = { [weak self] in self?.startTransfer(ticket: ticket, title: title) }
         keys.session.addContentKeyRecipient(asset)
         preparation = Task { @MainActor [weak self] in
           do {
@@ -295,12 +301,12 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
     throw FairPlayPackage.Failure.invalidPlaylist
   }
 
-  private func startTransfer(ticket: Int) {
+  private func startTransfer(ticket: Int, title: String) {
     guard generation == ticket, let asset, download == nil else { return }
     let config = URLSessionConfiguration.background(withIdentifier: "\(Bundle.main.bundleIdentifier ?? "media_downloads").fairplay.\(UUID().uuidString)")
     let session = AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: self, delegateQueue: .main)
     transfer = session
-    let settings = AVAssetDownloadConfiguration(asset: asset, title: video)
+    let settings = AVAssetDownloadConfiguration(asset: asset, title: title)
     let task = session.makeAssetDownloadTask(downloadConfiguration: settings)
     download = task
     observation = task.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] progress, _ in

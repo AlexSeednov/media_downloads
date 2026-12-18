@@ -23,6 +23,7 @@ void main() {
   late Completer<void> cleared;
   late Completer<int> downloaded;
   late Completer<void> started;
+  late Map<Object?, Object?> downloadArguments;
   late int owner;
 
   ///
@@ -67,6 +68,7 @@ void main() {
       history.add(call.method);
       if (call.method == 'check') return true;
       if (call.method == 'download') {
+        downloadArguments = call.arguments as Map<Object?, Object?>;
         started.complete();
         return downloaded.future;
       }
@@ -182,6 +184,27 @@ void main() {
     check(history.contains('enqueue')).isFalse();
     check(manager.pending).isEmpty();
   });
+
+  for (final title in ['  Chapter 2 — Evening  ', '   ', null]) {
+    test('Protected title is separate from the package ID ($title)', () async {
+      await manager.prepare();
+      downloaded.complete(100);
+      final ok = await manager.start(
+        key: 'a',
+        metadata: 1,
+        source: ProtectedDownload('stable_id', resolve, displayTitle: title),
+      );
+      check(ok).isTrue();
+      check(downloadArguments['video']).equals('stable_id');
+      if (title == null || title.trim().isEmpty) {
+        check(downloadArguments.containsKey('title')).isFalse();
+      } else {
+        check(downloadArguments['title']).equals('Chapter 2 — Evening');
+      }
+      check(saved.single.packageId).equals('stable_id');
+      check(saved.single.taskId).equals('stable_id');
+    });
+  }
 
   test(
     'Protected queue skips a canceled item and ignores another account',
