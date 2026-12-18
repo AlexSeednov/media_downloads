@@ -1,0 +1,32 @@
+group = 'dev.alexseednov.media_downloads'
+version = '0.0.1'
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.1'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0'
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace = 'dev.alexseednov.media_downloads'
+    compileSdk = flutter.compileSdkVersion
+    defaultConfig { minSdkVersion 24 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = JavaVersion.VERSION_17.toString() }
+}
+
+dependencies {
+    api 'androidx.media3:media3-exoplayer:1.9.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.9.1'
+}

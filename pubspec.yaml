@@ -1,0 +1,32 @@
+name: media_downloads
+description: Offline media transfers, persistent Widevine and FairPlay storage and per-file access checks.
+version: 0.0.1
+homepage: https://github.com/AlexSeednov/media_downloads
+publish_to: none
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
+
+dependencies:
+  # Flutter SDK
+  flutter:
+    sdk: flutter
+  # Android, iOS
+  flutter_downloader: 1.12.0
+
+dev_dependencies:
+  # All platforms
+  checks: 0.3.1
+  # Flutter SDK
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.alexseednov.media_downloads
+        pluginClass: MediaDownloadsPlugin
+      ios:
+        pluginClass: MediaDownloadsPlugin
