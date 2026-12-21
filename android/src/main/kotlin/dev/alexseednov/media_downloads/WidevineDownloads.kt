@@ -6,6 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -40,6 +43,8 @@ class WidevineDownloads internal constructor(
     private val channel = MethodChannel(messenger, "media_downloads/drm")
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    // Проверка открываемого урока не должна ждать загрузки соседнего.
+    private val reader = Executors.newSingleThreadExecutor()
     private val base = File(context.noBackupFilesDir, directoryName)
     private val packages = java.util.concurrent.ConcurrentHashMap<String, Package>()
     private val validId = Regex("[A-Za-z0-9_-]{1,128}")
@@ -52,13 +57,13 @@ class WidevineDownloads internal constructor(
         return synchronized(packages) { packages.getOrPut(id) { Package(File(base, id)) } }
     }
 
-    private fun erase(id: String) {
+    private fun erase(id: String) = synchronized(packages) {
         val item = storage(id)
         packages.remove(id)
         item.remove()
     }
 
-    private fun eraseAll() {
+    private fun eraseAll() = synchronized(packages) {
         for (dir in base.listFiles().orEmpty()) {
             if (dir.isDirectory && validId.matches(dir.name)) erase(dir.name)
         }
@@ -75,10 +80,15 @@ class WidevineDownloads internal constructor(
             }
             if (call.method == "download") loading = call.argument<String>("video")
             val ticket = generation
-            worker.execute {
+            val executor = if (call.method == "inspect") reader else worker
+            executor.execute {
                 try {
                     val value: Any? = when (call.method) {
-                        "status" -> storage(requireNotNull(id)).status(id)
+                        "status" -> storage(requireNotNull(id)).inspect(id).second
+                        "inspect" -> synchronized(packages) {
+                            if (loading == id || ticket != generation) "unavailable"
+                            else storage(requireNotNull(id)).inspect(id, playback = true).first
+                        }
                         "check" -> WidevineCapabilities.supportsDownload()
                         "download" -> {
                             val video = requireNotNull(call.argument<String>("video"))
@@ -114,9 +124,12 @@ class WidevineDownloads internal constructor(
         channel.setMethodCallHandler(null)
         generation++
         active?.second?.cancel()
+        reader.shutdown()
         worker.execute {
-            packages.values.forEach { it.close() }
-            packages.clear()
+            synchronized(packages) {
+                packages.values.forEach { it.close() }
+                packages.clear()
+            }
         }
         worker.shutdown()
     }
@@ -145,15 +158,31 @@ class WidevineDownloads internal constructor(
             }
             .setUpstreamDataSourceFactory(if (online) http else null)
 
-        fun status(video: String): Long {
-            if (!root.exists()) return 0
-            val record = if (marker.isFile) marker.readLines() else emptyList()
-            if (record.size != 3 || record[0] != video || !keyFile.isFile ||
-                cache.cacheSpace <= 0 || cache.cacheSpace != record[2].toLongOrNull()
-            ) {
-                return 0
+        // File.exists() не отличает удаление от отказа в доступе.
+        private fun absent(file: File): Boolean = try {
+            Os.stat(file.absolutePath)
+            false
+        } catch (error: ErrnoException) {
+            if (error.errno != OsConstants.ENOENT) throw error
+            true
+        }
+
+        fun inspect(video: String, playback: Boolean = false): Pair<String, Long?> {
+            if (absent(root)) return "missing" to 0L
+            if (absent(marker)) return "unavailable" to null
+            val record = marker.readLines()
+            if (record.size != 3 || record[0] != video) return "unavailable" to null
+            val expected = record[2].toLongOrNull() ?: return "unavailable" to null
+            if (expected <= 0) return "unavailable" to null
+            if (absent(File(root, "dash"))) return "missing" to 0L
+            cache.checkInitialization()
+            val bytes = cache.cacheSpace
+            if (bytes < expected) return "damaged" to null
+            if (absent(keyFile) || keyFile.readBytes().isEmpty()) return "keyMissing" to null
+            if (playback) {
+                DashUtil.loadManifest(source(false).createDataSource(), Uri.parse(record[1]))
             }
-            return cache.cacheSpace
+            return "ready" to bytes
         }
 
         fun download(call: MethodCall, ticket: Int): Long {
@@ -201,6 +230,7 @@ class WidevineDownloads internal constructor(
                 check(ticket == generation && cache.cacheSpace > 0)
                 val base = manifest.buildUpon().clearQuery().build()
                 marker.writeText("$video\n$base\n${cache.cacheSpace}")
+                check(inspect(video, playback = true).first == "ready")
                 return cache.cacheSpace
             } catch (error: Exception) {
                 remove()

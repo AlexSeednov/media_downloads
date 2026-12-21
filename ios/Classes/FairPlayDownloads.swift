@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Flutter
 import OSLog
 
@@ -13,142 +12,14 @@ public protocol FairPlayDownloadSession: AnyObject {
   var cancelled: Bool { get set }
 }
 
-/// Отдельный пакет для каждого урока. Системный .movpkg нельзя перемещать.
-/// Сохраняем закладку и защищённые ключи, но не адреса с токенами.
-public final class FairPlayPackage {
-  private let files = FileManager.default
-  private let root: URL
-
-  fileprivate init(base: URL, video: String) {
-    let digest = SHA256.hash(data: Data(video.utf8)).map { String(format: "%02x", $0) }.joined()
-    root = base.appendingPathComponent(digest, isDirectory: true)
-  }
-
-  private init(directory: URL) { root = directory }
-
-  fileprivate static func removeAll(base: URL, waiting: DispatchGroup) throws {
-    let files = FileManager.default
-    guard files.fileExists(atPath: base.path) else { return }
-    let children = try files.contentsOfDirectory(at: base, includingPropertiesForKeys: [.isDirectoryKey])
-    var failure: Error?
-    for child in children where child.hasDirectoryPath {
-      do { try FairPlayPackage(directory: child).remove(waiting: waiting) }
-      catch { failure = error }
-    }
-    if let failure { throw failure }
-    // В прототипе закладка единственного ролика лежала в корневой папке.
-    try FairPlayPackage(directory: base).remove(waiting: waiting)
-  }
-
-  private var metadata: URL { root.appendingPathComponent("package.plist") }
-  public var missingAsset: URL { root.appendingPathComponent("unavailable.movpkg") }
-
-  private struct Record: Codable {
-    let video: String
-    let bookmark: Data
-    let bytes: Int64
-  }
-
-  private var record: Record? {
-    guard let data = try? Data(contentsOf: metadata) else { return nil }
-    return try? PropertyListDecoder().decode(Record.self, from: data)
-  }
-
-  func prepare() throws {
-    var directory = root
-    try files.createDirectory(at: directory, withIntermediateDirectories: true)
-    var values = URLResourceValues()
-    values.isExcludedFromBackup = true
-    try directory.setResourceValues(values)
-  }
-
-  private func path(for identifier: Data) -> URL {
-    let digest = SHA256.hash(data: identifier).map { String(format: "%02x", $0) }.joined()
-    return root.appendingPathComponent(digest).appendingPathExtension("fps")
-  }
-
-  public func save(key: Data, for identifier: Data) throws {
-    guard !key.isEmpty else { throw Failure.missingKey }
-    try key.write(to: path(for: identifier), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-  }
-
-  public func key(for identifier: Data) throws -> Data {
-    try Data(contentsOf: path(for: identifier))
-  }
-
-  private var hasKeys: Bool {
-    (try? files.contentsOfDirectory(atPath: root.path))?.contains(where: { $0.hasSuffix(".fps") }) == true
-  }
-
-  private func resolve(_ data: Data) -> URL? {
-    var stale = false
-    guard let url = try? URL(resolvingBookmarkData: data, options: .withoutUI,
-                             relativeTo: nil, bookmarkDataIsStale: &stale),
-          url.isFileURL, files.fileExists(atPath: url.path) else { return nil }
-    return url
-  }
-
-  public func location(video: String) -> URL? {
-    guard let value = record, value.video == video, hasKeys else { return nil }
-    return resolve(value.bookmark)
-  }
-
-  func size(video: String) -> Int64 {
-    location(video: video) == nil ? 0 : record?.bytes ?? 0
-  }
-
-  func complete(video: String, location: URL) throws -> Int64 {
-    guard hasKeys, files.fileExists(atPath: location.path) else { throw Failure.missingKey }
-    let attributes: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey]
-    let entries = files.enumerator(at: location, includingPropertiesForKeys: attributes)
-    var bytes: Int64 = 0
-    while let url = entries?.nextObject() as? URL {
-      let values = try url.resourceValues(forKeys: Set(attributes))
-      if values.isRegularFile == true { bytes += Int64(values.fileSize ?? 0) }
-    }
-    guard bytes > 0 else { throw Failure.incomplete }
-    let bookmark = try location.bookmarkData(options: .minimalBookmark,
-                                             includingResourceValuesForKeys: nil, relativeTo: nil)
-    let data = try PropertyListEncoder().encode(Record(video: video, bookmark: bookmark, bytes: bytes))
-    try data.write(to: metadata, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    return bytes
-  }
-
-  func remove(pending: URL? = nil, waiting: DispatchGroup? = nil) throws {
-    let local = record.flatMap { resolve($0.bookmark) }
-    let entries = (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-    for url in entries where url.pathExtension == "fps" {
-      if let key = try? Data(contentsOf: url) {
-        // Аннулируем именно этот ключ, даже если у пользователя есть другие уроки.
-        let session = AVContentKeySession(keySystem: .fairPlayStreaming)
-        waiting?.enter()
-        session.invalidatePersistableContentKey(key, options: nil) { _, error in
-          if let error {
-            fairPlayLog.error("[MediaDownloads] Invalidation failed: \((error as NSError).code)")
-          }
-          session.expire()
-          waiting?.leave()
-        }
-      }
-      try? files.removeItem(at: url)
-    }
-    var failure: Error?
-    for url in [local, pending, root].compactMap({ $0 }) where files.fileExists(atPath: url.path) {
-      do { try files.removeItem(at: url) } catch { failure = error }
-    }
-    if let failure { throw failure }
-  }
-
-  enum Failure: Error { case missingKey, incomplete, invalidPlaylist, unsupported, unavailable }
-}
-
 /// При загрузке сначала запрашиваем сохраняемый ключ. При воспроизведении
 /// локального пакета ключ остаётся на устройстве. AirPlay запрашивает свой.
 public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
   private let channel: FlutterMethodChannel
   private let base: URL
   private let makeSession: (URL, URL, FairPlayPackage) -> FairPlayDownloadSession
-  private var store: FairPlayPackage { package(video: video) }
+  // Один объект знает все ключи, выданные за время этой загрузки.
+  private var activePackage: FairPlayPackage?
 
   public func package(video: String) -> FairPlayPackage {
     FairPlayPackage(base: base, video: video)
@@ -206,8 +77,11 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
       }
       result(supported)
     case "status":
-      guard let id = call.arguments as? String else { result(0); return }
+      guard let id = call.arguments as? String else { result(nil); return }
       result(package(video: id).size(video: id))
+    case "inspect":
+      guard let id = call.arguments as? String else { result(nil); return }
+      result(package(video: id).status(video: id).rawValue)
     case "remove", "removeAll":
       let id = call.arguments as? String
       let all = call.method == "removeAll"
@@ -243,6 +117,8 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
       reply = result
       generation += 1
       let ticket = generation
+      let store = package(video: video)
+      activePackage = store
       do {
         try store.remove()
         try store.prepare()
@@ -328,7 +204,7 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
   }
 
   public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    guard task === download else { return }
+    guard task === download, let store = activePackage else { return }
     if let error = error as NSError? {
       // Отмена с Live Activity имеет отдельный код. Сбои URLSession
       // (включая прерванные сетевые запросы) остаются ошибками загрузки.
@@ -359,8 +235,9 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
     guard generation == ticket, reply != nil else { return }
     fairPlayLog.error("[MediaDownloads] FairPlay download failed at \(reason, privacy: .public)")
     let location = pending
+    let store = activePackage
     finish(FlutterError(code: reason, message: nil, details: nil))
-    try? store.remove(pending: location)
+    try? store?.remove(pending: location)
   }
 
   private func finish(_ value: Any?, after cleanup: DispatchGroup? = nil) {
@@ -374,6 +251,7 @@ public final class FairPlayDownloads: NSObject, AVAssetDownloadDelegate {
     transfer = nil
     download = nil
     asset = nil
+    activePackage = nil
     pending = nil
     let callback = reply
     reply = nil

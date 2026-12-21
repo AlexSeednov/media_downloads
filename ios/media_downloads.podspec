@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'media_downloads'
-  s.version = '0.0.3'
+  s.version = '0.0.4'
   s.summary = 'Offline media downloads, system clock and persistent FairPlay storage.'
   s.homepage = 'https://github.com/AlexSeednov/media_downloads'
   s.author = 'AlexSeednov'
@@ -13,4 +13,7 @@ Pod::Spec.new do |s|
   s.platform = :ios, '15.0'
   s.swift_version = '5.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
+  s.test_spec 'StorageTests' do |tests|
+    tests.source_files = 'Tests/**/*.swift'
+  end
 end

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'enum/package_status_enum.dart';
 import 'file_transfers.dart';
 
 /// URLs are used for one request and never included in a stored entry.
@@ -158,7 +159,7 @@ final class MediaDownloads<K extends Object, M> {
   ///
   final void Function(String)? onInfo;
 
-  /// The host verifies ownership before returning fresh AirPlay credentials.
+  /// The host verifies ownership before returning fresh FairPlay credentials.
   final Future<OfflineLicense?> Function(String)? streamingLicense;
 
   ///
@@ -213,13 +214,25 @@ final class MediaDownloads<K extends Object, M> {
     }
   }
 
-  /// Null denotes an unavailable platform channel. Zero denotes a missing package.
+  /// Zero means confirmed absence. Never discard a download on a null result.
   Future<int?> packageSize(String id) async {
     try {
       return await _channel.invokeMethod<int>('status', id);
     } catch (error) {
       _failure('status', error);
       return null;
+    }
+  }
+
+  /// Check local media before playback without starting a network request.
+  Future<PackageStatusEnum> inspectPackage(String id) async {
+    try {
+      final status = await _channel.invokeMethod<String>('inspect', id);
+      return PackageStatusEnum.values.asNameMap()[status] ??
+          PackageStatusEnum.unavailable;
+    } catch (error) {
+      _failure('inspect', error);
+      return PackageStatusEnum.unavailable;
     }
   }
 

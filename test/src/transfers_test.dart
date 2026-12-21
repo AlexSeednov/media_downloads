@@ -127,6 +127,34 @@ void main() {
   );
 
   test(
+    'Inspection never converts unknown results into missing media',
+    () async {
+      for (final state in PackageStatusEnum.values) {
+        messenger.setMockMethodCallHandler(protected, (call) async {
+          check(call.method).equals('inspect');
+          check(call.arguments).equals('lesson');
+          return state.name;
+        });
+        check(await manager.inspectPackage('lesson')).equals(state);
+      }
+      for (final result in ['unknown', null]) {
+        messenger.setMockMethodCallHandler(protected, (_) async => result);
+        check(
+          await manager.inspectPackage('lesson'),
+        ).equals(PackageStatusEnum.unavailable);
+      }
+      messenger.setMockMethodCallHandler(
+        protected,
+        (_) async => throw PlatformException(code: 'io'),
+      );
+      check(
+        await manager.inspectPackage('lesson'),
+      ).equals(PackageStatusEnum.unavailable);
+      check(await manager.packageSize('lesson')).isNull();
+    },
+  );
+
+  test(
     'A completed background file is restored without a new request',
     () async {
       await folder('a').create();

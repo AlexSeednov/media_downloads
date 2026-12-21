@@ -1,3 +1,9 @@
+## 0.0.4
+
+- Upgrade legacy iOS bookmarks on first successful resolution, refresh stale bookmarks and recover HLS downloads by their container-relative path.
+- Validate offline media at download completion and before playback. Distinguish missing media, confirmed damage, missing keys and inconclusive checks through `inspectPackage`. Reserve a zero `packageSize` for confirmed absence.
+- Allow a host to request a new FairPlay key for the same local asset. Add `save(key:for:ifRevisionMatches:)` to discard late license responses and system key updates after deletion or replacement.
+
 ## 0.0.3
 
 - Handle cancellation from an iOS Live Activity through `onCanceled`. Clean up the partial FairPlay download and its key before allowing a retry.

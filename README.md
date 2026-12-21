@@ -14,11 +14,19 @@ A Flutter plugin for ordinary files, encrypted DASH with Widevine on Android and
 
 Create one `MediaDownloads<K, M>` per engine. Use a stable key K and metadata M identifying the owner and revision. Supply a dedicated directory per key, an ownership check, progress and result handlers, and database callbacks. Keep credentials out of metadata.
 
-1. Call `prepare(pending: ...)` with stored pending file entries. Persist these with `savePending` and delete them with `clearPending`. The plugin reconciles background tasks on startup. For completed protected entries check `packageSize`. Zero indicates missing data and null indicates an unavailable check.
+1. Call `prepare(pending: ...)` with stored pending file entries. Persist these with `savePending` and delete them with `clearPending`. The plugin reconciles background tasks on startup. For completed protected entries check `packageSize`. Only zero confirms absence. Keep the download if the result is null.
 2. Call `start` with `FileDownload` or `ProtectedDownload`. The former returns after enqueue. Protected transfers run sequentially and return after saving. Only `onComplete` indicates success for both. An offline package ID must be unique and match `[A-Za-z0-9_-]{1,128}`. Resolve fresh HTTPS credentials in the queue. A failed license never starts an ordinary download.
 3. In `save`, verify the supplied current-job callback just before committing. Use `cancel` for a pending item, `remove` with the saved package ID for a protected item and `removeAll` before switching accounts. Clear the corresponding host records. Call `dispose` on shutdown.
 
 For protected downloads, pass a localized title with `ProtectedDownload(packageId, resolve, displayTitle: title)`. iOS can show it on the Lock Screen and in storage settings. A missing or blank title defaults to the app name. Keep sensitive data out of the title. Changing the title does not change the package ID or rename existing downloads.
+
+## Local package validation
+
+Call `inspectPackage(id)` before playback. A `ready` result confirms local data and readable key files. The DRM session must still accept the key. For `missing` or `damaged`, clean up the affected download and its license. Keep media on `keyMissing` or `unavailable`. A failed check never authorizes streaming.
+
+On iOS the plugin checks `AVAssetCache.isPlayableOffline`, upgrades old bookmarks after successful resolution and stores a fallback path inside the app container. For key recovery, use `location(video:allowKeyRecovery: true)` to open the same local asset. Have the host verify current access and request a persistable key for the exact identifier provided by AVFoundation. Before saving, check that the original non-null `revision` still matches and that FairPlay accepted the replacement.
+
+When FairPlay calls `contentKeySession(_:didUpdatePersistableContentKey:forContentKeyIdentifier:)`, save the updated key for the same identifier. For a completed download, pass the revision captured when opening the asset to `save(key:for:ifRevisionMatches:)`. A false result means that the original revision could not be verified. Discard that update. It does not renew the host’s access deadline.
 
 ## Offline access
 
