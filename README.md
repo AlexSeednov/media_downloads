@@ -8,6 +8,8 @@ A Flutter plugin for ordinary files, encrypted DASH with Widevine on Android and
 
 - Android API 24+, Media3 1.9.1. Obtain `MediaDownloadsPlugin` from the foreground Flutter engine and call `enableWidevine(directoryName)` once. Keep the returned store. Its `offlineSource(id)` provides a manifest and a cache-only Media3 source factory for a secure player surface.
 - iOS 15+, CocoaPods. Retain one `FairPlayDownloads(messenger:directoryName:makeSession:)` per foreground engine. Implement `FairPlayDownloadSession` using your license protocol. Save each persistable key to the provided package before calling `onSavedKey`. Load the local asset with `package(video:).location(video:)`. For external playback request separate streaming credentials through `streamingConfiguration(video:)`. Test on a physical device.
+
+For FairPlay, `FairPlayLicenseSession` implements this protocol. Pass the server-specific exchange as an async closure accepting the license URL and SPC and returning the CKC. Share one `FairPlayRecovery` across playback retries. Check `needsRecovery(revision:)` before reopening the same download.
 - The plugin registers the iOS background callback for `flutter_downloader`. Keep directory names stable between versions. Use a dedicated root for downloads. Removing all files deletes this directory recursively.
 
 ## Transfers

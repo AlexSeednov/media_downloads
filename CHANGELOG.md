@@ -1,3 +1,7 @@
+## 0.0.5
+
+- Add FairPlayLicenseSession with a provider-supplied license exchange, revision-aware key recovery, and a separate streaming request for external playback.
+
 ## 0.0.4
 
 - Upgrade legacy iOS bookmarks on first successful resolution, refresh stale bookmarks and recover HLS downloads by their container-relative path.
